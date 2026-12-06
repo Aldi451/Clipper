@@ -766,6 +766,12 @@ select.ed-mini { width: 76px !important; }
 .ed-tab:hover { color: var(--text); }
 .ed-tab.active { color: #fff; border-bottom-color: var(--accent); background: rgba(124, 92, 255, 0.1); }
 .ed-panel { padding: 14px; overflow-y: auto; }
+.ed-meaning-result {
+  padding: 13px 14px; border: 1px solid rgba(124, 92, 255, 0.35); border-radius: 10px;
+  background: linear-gradient(135deg, rgba(124, 92, 255, 0.1), rgba(34, 211, 238, 0.045));
+  color: var(--text, #e7ecf3); font-size: 13px; line-height: 1.8; white-space: normal;
+}
+.ed-meaning-panel h3 { font-size: 15px; }
 
 .ed-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
 .ed-field > label { color: var(--muted); font-weight: 600; font-size: 11.5px; }

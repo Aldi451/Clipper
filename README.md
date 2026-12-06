@@ -15,11 +15,12 @@ lalu **upload otomatis ke YouTube Shorts** channel kamu.
 
 | | |
 |---|---|
-| 🔥 **Cari yang viral** | Tab **Viral**: trending YouTube per negara + pencarian "paling banyak ditonton" per kata kunci, diberi skor viral (views/jam, total views, engagement). Satu klik → jadi bahan clip. |
+| 🔥 **Cari yang viral** | Tab **Viral**: trending YouTube per negara + pencarian "paling banyak ditonton" per kata kunci, diberi skor viral (views/jam, total views, engagement). Ada juga kalkulator ilustrasi views → estimasi pendapatan berdasarkan angka campaign yang kamu isi sendiri. |
 | 🔗 **Dari link** | YouTube, TikTok, Instagram, X/Twitter, Facebook, Vimeo, ratusan situs lain via `yt-dlp`. Bisa pakai cookies browser untuk video yang perlu login. |
 | 📁 **Dari file** | Upload lewat browser (drag & drop, aman untuk file besar, streaming) atau tunjuk path lokal di server. |
 | 🎙️ **Transkrip offline** | `faster-whisper` (tiny → large-v3, CPU atau CUDA). Model diunduh **sekali**, setelah itu 100% offline. Kalau video sudah punya subtitle, Clipper memakainya lebih dulu (instan, tanpa model). |
 | 🧠 **Pemilihan momen** | Scoring lokal: kata pemicu hook (ID+EN), pertanyaan, angka, energi audio (RMS), kepadatan bicara, kesinambungan, dan panjang ideal. Tidak pakai API AI berbayar. |
+| 🌐 **Arti Indonesia untuk clip** | Di editor, Gemini atau Ollama opsional bisa menjelaskan inti transkrip dalam Bahasa Indonesia sebelum clip dipilih/diunggah. Gemini mengirim teks transkrip ke layanan online; Ollama berjalan di server yang kamu atur. |
 | ✨ **Judul & hashtag** | Heuristik dari kalimat terbaik. Opsional: diperbagus LLM lokal (**Ollama**) kalau kamu punya. |
 | 🎬 **Video editor** | Timeline multi-segmen (potong, gabung, atur kecepatan 0.5×–2×), teks overlay tak terbatas (posisi, ukuran, warna, garis, kotak, rotasi, animasi pop/fade), logo/watermark milik sendiri, fade in/out, preview realtime. |
 | 🎨 **Template** | 6 template siap pakai (Podcast Blur, MrBeast, Neon TikTok, Gradient Studio, Clean Vlog, Cinema) + 6 gaya caption, sekali klik langsung berubah. |
@@ -216,6 +217,7 @@ langsung terlihat di preview (tanpa render).
 | **Timeline** | Segmen-segmen video sumber yang dipakai. Klik segmen → atur awal/akhir/kecepatan, **✂ Pecah di playhead**, tambah/hapus segmen. |
 | **Teks** | Tambah teks overlay: isi, waktu mulai/selesai (bisa “= playhead”), posisi X/Y, ukuran, rotasi, warna, garis luar, kotak latar + transparansi, HURUF BESAR, animasi **pop**/**fade**. |
 | **Caption** | Pilih gaya (Karaoke Kuning, MrBeast, TikTok Neon, Clean, Podcast Box, Cinema Green), kata per baris, ukuran, posisi, warna teks + highlight, ketebalan garis, highlight per kata. Tombol **✨ Auto subtitle** membuat/sinkron ulang caption dari transkrip, `±0.2s` untuk geser timing, klik baris untuk edit, ikon ◉/◌ untuk sembunyikan, **Unduh .srt**. |
+| **Arti Indo** | Ringkasan maksud transkrip dalam Bahasa Indonesia via Gemini (online) atau Ollama (lokal), jika provider dikonfigurasi. Ringkasan tidak mengubah subtitle atau hasil render. |
 | **Layout & Logo** | Layout `fit` (video utuh), `crop` (penuh 9:16 + fokus horizontal), `black` (letterbox). Background: blur video, gradien (2 warna), atau warna solid. Unggah logo PNG/JPG sendiri (posisi, ukuran, opacity). |
 | **Export & 4K** | Resolusi 1080p/2K/4K, FPS 24–60, CRF, sharpen saat upscale, normalisasi audio, fade in/out, edit deskripsi/hashtag/hook untuk YouTube, lalu **Render** (progress muncul di preview) atau **Upload ke Shorts**. |
 
@@ -616,6 +618,10 @@ cari momen → render → upload). Bisa juga centang beberapa video lalu **Buat 
 > ⚠️ **Hak cipta:** mengunggah ulang video orang lain apa adanya bisa melanggar hak cipta
 > dan berisiko klaim/strike di channel kamu. Pakai clip sebagai bahan komentar, reaksi,
 > atau potongan transformatif, dan sebutkan sumbernya di deskripsi.
+
+Di halaman **Video viral**, kalkulator simulasi menghitung `clip/hari × eligible views/clip × hari aktif`,
+kemudian menerapkan tarif per 1.000 views dan kurs USD/IDR yang kamu isi. Nilainya hanya ilustrasi
+matematis; campaign/platform menentukan sendiri eligible views, moderasi, syarat payout, pajak, dan kurs.
 
 ## Durasi clip, caption, dan Whisper
 

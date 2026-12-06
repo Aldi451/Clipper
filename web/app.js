@@ -31,6 +31,7 @@ const state = {
     selected: new Set(),
     query: "",
     filters: { region: "ID", days: 30, min_views: 100000, min_duration: 240, max_duration: 0, sort: "score", only_unused: false, use_api: true, category: "" },
+    estimate: { dailyClips: 2, avgEligibleViews: 2500, ratePerThousand: 1, activeDays: 30, usdIdr: 16000 },
     loading: false,
     notes: [],
     backend: "",
@@ -675,6 +676,68 @@ function viralFilterBar() {
     </div>`;
 }
 
+function viralEarningsEstimateHtml() {
+  const values = state.viral.estimate;
+  return `
+    <div class="card viral-estimate-card">
+      <div class="card-title">
+        <h2>Simulasi pendapatan dari views</h2>
+        <span class="tag">Kalkulator ilustrasi</span>
+      </div>
+      <p class="hint" style="margin-top:0">
+        Isi angka campaign yang kamu ikuti sendiri. Hasilnya hanya hitungan matematis berdasarkan eligible views dan tarif—bukan janji atau prediksi pendapatan.
+      </p>
+      <div class="grid-3">
+        <div class="field">
+          <label>Clip diunggah per hari</label>
+          <input class="input" type="number" min="0" max="100" step="1" data-estimate="dailyClips" value="${values.dailyClips}" />
+        </div>
+        <div class="field">
+          <label>Eligible views rata-rata per clip</label>
+          <input class="input" type="number" min="0" max="1000000" step="100" data-estimate="avgEligibleViews" value="${values.avgEligibleViews}" />
+        </div>
+        <div class="field">
+          <label>Tarif campaign per 1.000 views (USD)</label>
+          <input class="input" type="number" min="0" max="1000" step="0.1" data-estimate="ratePerThousand" value="${values.ratePerThousand}" />
+        </div>
+        <div class="field">
+          <label>Hari aktif per bulan</label>
+          <input class="input" type="number" min="1" max="31" step="1" data-estimate="activeDays" value="${values.activeDays}" />
+        </div>
+        <div class="field">
+          <label>Kurs simulasi (Rp per USD)</label>
+          <input class="input" type="number" min="1" max="1000000" step="100" data-estimate="usdIdr" value="${values.usdIdr}" />
+        </div>
+      </div>
+      <p class="tiny dim" style="margin:0 0 8px">Kurs awal hanya angka contoh, bukan nilai kurs live. Ubah sesuai kurs yang ingin kamu pakai.</p>
+      <div class="grid-3" style="margin-top:8px">
+        <div class="stat"><span class="v" id="viral-estimate-views">—</span><span class="k">eligible views / bulan</span></div>
+        <div class="stat"><span class="v" id="viral-estimate-usd">—</span><span class="k">simulasi USD / bulan</span></div>
+        <div class="stat"><span class="v" id="viral-estimate-idr">—</span><span class="k">simulasi Rupiah / bulan</span></div>
+      </div>
+      <p class="tiny dim" style="margin-bottom:0">
+        Platform/campaign bisa punya syarat, batas views, moderasi, pajak, dan kurs aktual sendiri. Views yang tidak memenuhi syarat atau clip yang ditolak tidak dihitung.
+      </p>
+    </div>`;
+}
+
+function updateViralEarningsEstimate() {
+  const values = state.viral.estimate;
+  const views = Math.max(0, Number(values.dailyClips) || 0)
+    * Math.max(0, Number(values.avgEligibleViews) || 0)
+    * Math.max(0, Number(values.activeDays) || 0);
+  const usd = views / 1000 * Math.max(0, Number(values.ratePerThousand) || 0);
+  const idr = usd * Math.max(0, Number(values.usdIdr) || 0);
+  const numberId = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
+  const numberUsd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const viewsEl = $("#viral-estimate-views");
+  const usdEl = $("#viral-estimate-usd");
+  const idrEl = $("#viral-estimate-idr");
+  if (viewsEl) viewsEl.textContent = numberId.format(Math.round(views));
+  if (usdEl) usdEl.textContent = "$" + numberUsd.format(usd);
+  if (idrEl) idrEl.textContent = "Rp " + numberId.format(Math.round(idr));
+}
+
 async function renderViral() {
   const view = $("#view");
   const [config, cached] = await Promise.all([
@@ -735,6 +798,8 @@ async function renderViral() {
       berisiko klaim/strike. Pakai clip sebagai bahan komentar, reaksi, atau potongan transformatif,
       dan sebutkan sumbernya di deskripsi.
     </div>
+
+    ${viralEarningsEstimateHtml()}
 
     <div class="row" style="justify-content:space-between;margin:18px 0 10px;gap:10px">
       <h2 style="font-size:16px;margin:0">Hasil <span class="tiny dim" id="viral-count">${state.viral.items.length} video</span></h2>
@@ -806,6 +871,28 @@ async function renderViral() {
       }
     });
   });
+  $$('[data-estimate]').forEach((el) => {
+    el.addEventListener("input", () => {
+      const key = el.dataset.estimate;
+      const bounds = {
+        dailyClips: [0, 100],
+        avgEligibleViews: [0, 1000000],
+        ratePerThousand: [0, 1000],
+        activeDays: [1, 31],
+        usdIdr: [1, 1000000],
+      }[key];
+      if (!bounds) return;
+      const raw = el.value === "" ? bounds[0] : Number(el.value);
+      const bounded = Number.isFinite(raw) ? Math.max(bounds[0], Math.min(bounds[1], raw)) : bounds[0];
+      const value = key === "activeDays" ? Math.round(bounded) : bounded;
+      state.viral.estimate[key] = value;
+      updateViralEarningsEstimate();
+    });
+    el.addEventListener("change", () => {
+      el.value = String(state.viral.estimate[el.dataset.estimate]);
+    });
+  });
+  updateViralEarningsEstimate();
 }
 
 function setViralStatus(text) {

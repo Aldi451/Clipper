@@ -16,6 +16,57 @@ else:  # Keep the lightweight, standard-library-only suite runnable without app 
 
 @unittest.skipIf(server is None, "FastAPI is not installed")
 class ServerRegressionTests(unittest.TestCase):
+    def test_clip_meaning_endpoint_summarizes_only_selected_transcript_words(self) -> None:
+        with (
+            patch.object(server, "ensure_dirs"),
+            patch.object(server.db, "init_db"),
+            patch.object(server.db, "reset_jobs_on_startup"),
+        ):
+            app = server.create_app()
+        endpoint = next(
+            route.endpoint for route in app.routes
+            if getattr(route, "path", "") == "/api/clips/{clip_id}/meaning"
+        )
+        clip = {
+            "id": "clip-meaning-regression",
+            "job_id": "job-meaning-regression",
+            "start": 1.0,
+            "duration": 2.0,
+            "meta": {},
+        }
+        job = {"id": clip["job_id"], "source_path": "", "duration": 10.0}
+        transcript = {
+            "segments": [{
+                "start": 0.0, "end": 5.0, "text": "outside selected clip",
+                "words": [
+                    {"start": 0.0, "end": 0.5, "text": "outside", "prob": 1.0},
+                    {"start": 1.1, "end": 1.5, "text": "selected", "prob": 1.0},
+                    {"start": 1.6, "end": 2.0, "text": "words", "prob": 1.0},
+                ],
+            }],
+        }
+        with (
+            patch.object(server.db, "get_clip", return_value=clip),
+            patch.object(server.db, "get_job", return_value=job),
+            patch.object(server.transcribe, "load_transcript", return_value=transcript),
+            patch.object(server.paths, "resolve_media_path", return_value=None),
+            patch.object(server.editor, "load_or_create_spec", return_value={
+                "segments": [{"start": 1.0, "end": 3.0, "speed": 1.0}],
+            }),
+            patch.object(server, "load_settings", return_value={}),
+            patch.object(server.analyze, "explain_clip_in_indonesian", return_value={
+                "summary": "Ringkasan dalam Bahasa Indonesia.", "provider": "Ollama lokal",
+            }) as explain,
+            patch.object(server.db, "update_clip") as update,
+        ):
+            result = endpoint(clip["id"])
+
+        self.assertEqual(result["meaning"]["provider"], "Ollama lokal")
+        self.assertEqual(result["meaning"]["summary"], "Ringkasan dalam Bahasa Indonesia.")
+        self.assertEqual(explain.call_args.args[0], "selected words")
+        self.assertEqual(update.call_args.kwargs["meta"]["ai_meaning"]["summary"],
+                         "Ringkasan dalam Bahasa Indonesia.")
+
     def test_start_manual_creates_a_clip_when_optional_framing_is_unavailable(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             source_path = Path(temp_dir) / "source.mp4"

@@ -10,6 +10,7 @@ const ED = {
   spec: null,
   meta: null,
   summary: null,
+  transcriptAvailable: false,
   dirty: false,
   saving: false,
   liveSourceMode: true,
@@ -81,6 +82,7 @@ async function loadEditor(clipId) {
   ED.source = data.source;
   ED.spec = data.spec;
   ED.meta = data.meta;
+  ED.transcriptAvailable = !!data.transcript_available;
   ED.hookReport = data.hook_report || null;
   ED.summary = data.summary;
   ED.dirty = false;
@@ -290,6 +292,7 @@ async function renderEditor(clipId) {
               ["layout", "Layout & Kamera"],
               ["text", "Teks"],
               ["caption", "Caption"],
+              ["meaning", "Arti Indo"],
               ["export", "Export & 4K"],
             ]
               .map(([id, label]) => `<button class="ed-tab ${ED.tab === id ? "active" : ""}" data-ed-tab="${id}">${label}</button>`)
@@ -1134,12 +1137,45 @@ function renderSegmentEditor() {
 /* ------------------------------------------------------------------ */
 /* panel kanan                                                       */
 /* ------------------------------------------------------------------ */
+function panelMeaningHtml() {
+  const meaning = ((ED.clip && ED.clip.meta) || {}).ai_meaning;
+  const generatedAt = Number(meaning && meaning.generated_at) || 0;
+  const timeLabel = generatedAt
+    ? new Date(generatedAt * 1000).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
+    : "";
+  return `
+    <div class="ed-meaning-panel">
+      <h3 style="margin:0 0 8px">Pahami inti clip</h3>
+      <p class="tiny dim" style="line-height:1.7;margin:0 0 12px">
+        AI merangkum maksud ucapan dalam Bahasa Indonesia supaya kamu bisa mengecek konteks sebelum memilih atau mengunggah clip.
+        Ini ringkasan, bukan subtitle/terjemahan kata demi kata, dan tidak mengubah video.
+      </p>
+      ${meaning && meaning.summary ? `
+        <div class="ed-meaning-result">${esc(meaning.summary).replace(/\n/g, "<br>")}</div>
+        <div class="tiny dim" style="margin-top:8px">
+          Dibuat dengan ${esc(meaning.provider || "AI")} ${timeLabel ? `· ${esc(timeLabel)}` : ""}
+        </div>` : `
+        <div class="empty tiny" style="padding:16px 8px">
+          ${ED.transcriptAvailable ? "Belum ada ringkasan. Tekan tombol di bawah untuk membuatnya." : "Transkrip belum tersedia untuk clip ini. Jalankan analisis/transkripsi dulu."}
+        </div>`}
+      <button class="btn primary" style="margin-top:12px" data-ed="meaning-generate" ${ED.transcriptAvailable ? "" : "disabled"}>
+        ${meaning && meaning.summary ? "Buat ulang ringkasan" : "Buat ringkasan AI"}
+      </button>
+      <div class="ed-meaning-privacy tiny dim" style="margin-top:12px;line-height:1.7">
+        Gemini memakai layanan online; teks transkrip clip dikirim ke Google saat dipilih. Ollama memproses lewat endpoint yang kamu atur (biasanya lokal).
+        Provider dipilih otomatis dari Pengaturan → AI lokal / Gemini. Kalau tidak ada yang aktif, atur salah satunya dulu.
+      </div>
+    </div>
+  `;
+}
+
 function renderPanel() {
   const panel = edEl("ed-panel");
   if (!panel) return;
   if (ED.tab === "text") panel.innerHTML = panelTextHtml();
   else if (ED.tab === "caption") panel.innerHTML = panelCaptionHtml();
   else if (ED.tab === "layout") panel.innerHTML = panelLayoutHtml();
+  else if (ED.tab === "meaning") panel.innerHTML = panelMeaningHtml();
   else panel.innerHTML = panelExportHtml();
   bindPanelEvents();
 }
@@ -2051,6 +2087,24 @@ async function editorAction(action, target) {
   if (action === "open-mode-modal") {
     if (ED.clip && ED.clip.job_id && typeof openProjectModeModal === "function") {
       await openProjectModeModal(ED.clip.job_id);
+    }
+    return;
+  } else if (action === "meaning-generate") {
+    if (!ED.transcriptAvailable) throw new Error("Transkrip belum tersedia untuk clip ini.");
+    if (ED.dirty) await saveSpec();
+    if (ED.dirty) throw new Error("Perubahan editor belum tersimpan. Coba lagi sebentar.");
+    const label = target.textContent.trim();
+    target.disabled = true;
+    target.innerHTML = `<span class="spinner"></span> Membuat ringkasan…`;
+    try {
+      const result = await api(`/api/clips/${encodeURIComponent(ED.clipId)}/meaning`, { method: "POST", body: {} });
+      ED.clip.meta = { ...(ED.clip.meta || {}), ai_meaning: result.meaning };
+      renderPanel();
+      toast("Arti Indonesia siap", "ok");
+    } catch (err) {
+      target.disabled = false;
+      target.textContent = label;
+      throw err;
     }
     return;
   } else if (action === "caption-default-style") {
