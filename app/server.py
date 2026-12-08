@@ -1063,6 +1063,59 @@ def create_app() -> FastAPI:
                        meta={**(clip.get("meta") or {}), "dirty": True, "edited": True})
         return {"ok": True, "spec": spec, "summary": editor.summarize(spec)}
 
+    @app.post("/api/clips/{clip_id}/meaning")
+    def clip_meaning(clip_id: str) -> dict[str, Any]:
+        """Jelaskan inti transkrip clip dalam Bahasa Indonesia memakai AI opsional."""
+        clip = db.get_clip(clip_id)
+        if not clip:
+            raise HTTPException(404, "Clip tidak ditemukan")
+        job = db.get_job(clip.get("job_id") or "")
+        if not job:
+            raise HTTPException(404, "Project tidak ditemukan")
+        transcript = transcribe.load_transcript(job["id"])
+        if not transcript or not (transcript.get("segments") or []):
+            raise HTTPException(400, "Transkrip belum tersedia. Jalankan analisis/transkripsi dulu.")
+
+        source_path = paths.resolve_media_path(job.get("source_path"), (WORK_DIR / job["id"],))
+        source_duration = float(job.get("duration") or 0)
+        if source_path is not None:
+            try:
+                source_duration = media.probe(source_path).duration or source_duration
+            except Exception:
+                pass
+        settings = load_settings()
+        spec = editor.load_or_create_spec(clip, transcript, source_duration, settings)
+        selected = spec.get("segments") or []
+        words = editor._words_from_transcript(transcript, selected)  # noqa: SLF001
+        text = " ".join(str(word.get("text") or "").strip() for word in words).strip()
+        if not text:
+            # Subtitle hasil impor kadang hanya punya teks per segmen, tanpa timing per kata.
+            source_segments = transcript.get("segments") or []
+            chunks: list[str] = []
+            for item in source_segments:
+                try:
+                    start, end = float(item.get("start") or 0), float(item.get("end") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if any(end > float(part.get("start") or 0) and start < float(part.get("end") or 0)
+                       for part in selected):
+                    value = str(item.get("text") or "").strip()
+                    if value:
+                        chunks.append(value)
+            text = " ".join(chunks).strip()
+        if not text:
+            raise HTTPException(400, "Tidak ada ucapan pada bagian clip yang dipilih.")
+
+        try:
+            meaning = analyze.explain_clip_in_indonesian(text, settings)
+        except analyze.ClipMeaningError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        record = {**meaning, "generated_at": time.time()}
+        meta = dict(clip.get("meta") or {})
+        meta["ai_meaning"] = record
+        db.update_clip(clip_id, meta=meta)
+        return {"ok": True, "meaning": record}
+
     @app.post("/api/clips/{clip_id}/subtitles")
     def clip_subtitles(clip_id: str, payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         clip = db.get_clip(clip_id)

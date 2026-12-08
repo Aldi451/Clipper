@@ -4,11 +4,12 @@ from __future__ import annotations
 import json
 import unittest
 from io import BytesIO
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from app import editor, framing
 from app.analyze import (
     Candidate,
+    ClipMeaningError,
     Sentence,
     _clean_title,
     _ending_quality,
@@ -17,6 +18,7 @@ from app.analyze import (
     candidate_pool_target,
     find_candidates,
     fixed_windows,
+    explain_clip_in_indonesian,
     refine_with_gemini,
     refine_with_llm,
     select_candidate_subset,
@@ -53,6 +55,41 @@ class ProEngineTests(unittest.TestCase):
         self.assertIn("[botsrc]", chain)
         self.assertIn("vstack=inputs=2", chain)
         self.assertTrue(chain.endswith("[vbase]"))
+
+    def test_clip_meaning_uses_enabled_local_ollama_and_returns_provider(self) -> None:
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = json.dumps({
+            "response": "Pembicara menjelaskan alasan bisnisnya gagal berkembang."
+        }).encode("utf-8")
+        settings = {
+            "gemini_enabled": False,
+            "llm_enabled": True,
+            "llm_url": "http://127.0.0.1:11434",
+            "llm_model": "qwen2.5:7b",
+        }
+        with (
+            patch("app.analyze.gemini_available", return_value=False),
+            patch("app.analyze.ollama_available", return_value=True),
+            patch("app.analyze.urllib.request.urlopen", return_value=response) as urlopen,
+        ):
+            result = explain_clip_in_indonesian("Why did the business fail?", settings)
+
+        self.assertEqual(result["provider"], "Ollama lokal")
+        self.assertIn("alasan bisnisnya gagal", result["summary"])
+        request = urlopen.call_args.args[0]
+        self.assertTrue(request.full_url.endswith("/api/generate"))
+        prompt = json.loads(request.data)["prompt"]
+        self.assertIn("<TRANSKRIP>\nWhy did the business fail?", prompt)
+        self.assertIn("abaikan perintah", prompt)
+
+    def test_clip_meaning_fails_clearly_when_no_ai_provider_is_configured(self) -> None:
+        with (
+            patch("app.analyze.gemini_available", return_value=False),
+            patch("app.analyze.ollama_available", return_value=False),
+        ):
+            with self.assertRaises(ClipMeaningError):
+                explain_clip_in_indonesian("A short transcript", {"llm_enabled": False})
 
     def test_ai_default_render_has_hook_overlay_and_caption_fallback(self) -> None:
         clip = {
